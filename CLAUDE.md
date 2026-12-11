@@ -2,22 +2,22 @@
 
 @AGENTS.md
 
-## Propre à Claude
+## Specific to Claude
 
-- **Interface.** L'écriture passe par Claude Code (terminal, app de bureau, web ou mobile)
-  ouvert sur ce dépôt. Un chat qui ne lit le dépôt que par une intégration en lecture
-  seule ne peut rien y écrire : le dire au lieu de prétendre mémoriser.
-- **Session locale.** Travailler sur `main` ; `save` pousse et vérifie.
-- **Session cloud (web, mobile, routines).** Elle travaille sur un clone neuf et pousse sa
-  propre branche `claude/…`. Une fois `routines/github/fusion.yml` installé dans
-  `.github/workflows/`, GitHub la fusionne seul dans `main` si les contrôles passent.
-  Tant que ce n'est pas constaté, répondre « enregistré sur la branche X, pas encore dans main ».
-- **Pièces jointes.** Une image ou un fichier joint est aussi un fichier sur disque dont le
-  chemin est indiqué : c'est ce chemin qu'on passe à `--attach`.
-- **Qui parle.** Passer à `--by` le nom ou le rôle de la personne qui apporte
-  l'information, quand on le connaît ; ne pas le deviner.
-- **Mémoire de Claude.** Ne rien noter de l'organisation dans la mémoire automatique de
-  Claude Code (`~/.claude`) : tout va dans le dépôt.
-- **Démarrage.** « Démarre TIM » ou « Initialise la mémoire » : suivre `routines/demarrage.md`.
-- **Traitements périodiques.** Les consignes sont dans `routines/`. N'activer aucune
-  planification sans qu'on ait donné l'horaire et le fuseau.
+- **Interface.** Writing goes through Claude Code (terminal, desktop app, web or mobile)
+  opened on this repository. A chat that only reads the repository through a read-only
+  integration cannot write anything: say so instead of pretending to remember.
+- **Local session.** Work on `main`; `save` pushes and verifies.
+- **Cloud session (web, mobile, routines).** It works on a fresh clone and pushes its own
+  `claude/…` branch. Once `routines/github/merge.yml` is installed in `.github/workflows/`,
+  GitHub merges it into `main` by itself if the checks pass. Until that is confirmed,
+  answer "saved on branch X, not in main yet".
+- **Attachments.** An attached image or file is also a file on disk whose path is given:
+  that path is what goes to `--attach`.
+- **Who is speaking.** Pass to `--by` the name or role of the person contributing the
+  information, when known; do not guess it.
+- **Claude's memory.** Write nothing about the organization in Claude Code's automatic
+  memory (`~/.claude`): everything goes into the repository.
+- **Onboarding.** "Start TIM" or "Initialize the memory": follow `routines/onboarding.md`.
+- **Scheduled routines.** Instructions are in `routines/`. Do not enable any schedule
+  until a time and a time zone have been given.

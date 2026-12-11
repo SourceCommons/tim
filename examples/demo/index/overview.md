@@ -1,30 +1,30 @@
-# Vue d'ensemble
+# Overview
 
-Point d'entrée court de la mémoire de l'organisation. La partie « à la main » résume les
-priorités du moment ; le reste est généré. Limite de taille : `schema/types.json`.
+Short entry point to the organization's memory. The hand-kept part summarizes current
+priorities; the rest is generated. Size limit: `schema/types.json`.
 
-## Priorités du moment (tenu à la main)
+## Current priorities (kept by hand)
 
-- (rien pour l'instant)
+- (nothing yet)
 
-## Points en attente d'une décision (tenu à la main)
+## Waiting for a decision (kept by hand)
 
-- (rien pour l'instant)
+- (nothing yet)
 
 <!-- tim:auto:start -->
-## État (généré)
+## Status (generated)
 
-- Fiches : 8 (décisions 1, équipes 1, outils et systèmes 1, personnes 1, processus 1, profil de l'organisation 1, rôles 1, glossaire 1)
-- Apports en attente : 0
-- Traitements interrompus : 0
-- [Manquements](manquements.md) : 0
-- Questions : 4 prête
+- Notes: 8 (decisions 1, people 1, processes 1, organization profile 1, roles 1, teams 1, glossary 1, tools and systems 1)
+- Pending inputs: 0
+- Interrupted runs: 0
+- [Gaps](gaps.md): 0
+- Questions: 4 ready
 
-### Sujets
+### Topics
 
-- [décisions](topics/decisions.md) — 1 fiche(s)
-- [glossaire](topics/glossaire.md) — 1 fiche(s)
-- [organisation](topics/organisation.md) — 4 fiche(s)
-- [outils](topics/outils.md) — 1 fiche(s)
-- [ventes](topics/ventes.md) — 4 fiche(s)
+- [decisions](topics/decisions.md) — 1 note(s)
+- [glossary](topics/glossary.md) — 1 note(s)
+- [organization](topics/organization.md) — 4 note(s)
+- [sales](topics/sales.md) — 4 note(s)
+- [tools](topics/tools.md) — 1 note(s)
 <!-- tim:auto:end -->

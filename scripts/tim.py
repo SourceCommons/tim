@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""TIM (Team Intelligence Model) — outil unique, sans dépendance (bibliothèque standard seulement).
+"""TIM (Team Intelligence Model) — single tool, no dependencies (standard library only).
 
-Les fiches Markdown sont canoniques. Tout ce que ce script écrit dans index/ est
-reconstructible. Aucune commande n'envoie de données ailleurs que vers le dépôt Git
-(`save` pousse sur `origin`).
+Markdown notes are canonical. Everything this script writes to index/ can be
+rebuilt. No command sends data anywhere except the Git repository (`save`
+pushes to `origin`).
 
-Usage : python3 scripts/tim.py <commande> [--root DOSSIER] …   (aide : -h)
+Usage: python3 scripts/tim.py [--root DIR] <command> …   (help: -h)
 """
 import argparse
 import collections
@@ -23,7 +23,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((REPO / "schema" / "types.json").read_text(encoding="utf-8"))
-FS = json.loads((REPO / "schema" / "fiches.json").read_text(encoding="utf-8"))
+NS = json.loads((REPO / "schema" / "notes.json").read_text(encoding="utf-8"))
 TYPES = SCHEMA["note_types"]
 LIMITS = SCHEMA["limits"]
 CONF = SCHEMA["confidentiality_levels"]
@@ -34,21 +34,21 @@ LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 H2 = re.compile(r"^## (.+?)\s*$")
 STRUCT = re.compile(r"^\s*([-*+]\s|\d+[.)]\s|\|)")
 TABLE_SEP = re.compile(r"^\|\s*:?-{3,}")
-TBC = "*(à confirmer)*"
-FILTRAGE = ".filtrage"   # hors Git : documents confidentiels en cours de lecture, supprimés par « finish »
-# Ce qui ne doit jamais entrer dans le dépôt (contrôlé par `check`) : secrets et identifiants évidents.
+TBC = "*(to be confirmed)*"
+FILTERING = ".filtering"   # outside Git: confidential documents being read, deleted by "finish"
+# What must never enter the repository (checked by `capture` and `check`): obvious secrets and identifiers.
 SECRET_RES = [
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "clé privée"),
-    (re.compile(r"\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}\b"), "jeton GitHub"),
-    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"), "clé d'API"),
-    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "clé AWS"),
-    (re.compile(r"\b(?:xox[abpr])-[A-Za-z0-9-]{10,}\b"), "jeton Slack"),
-    (re.compile(r"(?i)\b(?:mot de passe|password|passwd|pwd)\s*[:=]\s*\S+"), "mot de passe"),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "private key"),
+    (re.compile(r"\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}\b"), "GitHub token"),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"), "API key"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS key"),
+    (re.compile(r"\b(?:xox[abpr])-[A-Za-z0-9-]{10,}\b"), "Slack token"),
+    (re.compile(r"(?i)\b(?:password|passwd|pwd|passcode)\s*[:=]\s*\S+"), "password"),
     (re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}\b"), "IBAN"),
 ]
 
 
-# ---------------------------------------------------------------- utilitaires
+# ---------------------------------------------------------------- utilities
 
 def now():
     forced = os.environ.get("TIM_NOW")
@@ -73,11 +73,11 @@ def norm(s):
 
 
 def slugify(s):
-    return re.sub(r"[^a-z0-9]+", "-", norm(s)).strip("-") or "sans-titre"
+    return re.sub(r"[^a-z0-9]+", "-", norm(s)).strip("-") or "untitled"
 
 
 def count_words(text):
-    """Un mot = une suite de caractères sans espace contenant au moins une lettre ou un chiffre."""
+    """A word = a run of non-space characters containing at least one letter or digit."""
     return sum(1 for tok in text.split() if any(ch.isalnum() for ch in tok))
 
 
@@ -104,7 +104,7 @@ def _scalar(s):
 
 
 def parse_fm(text):
-    """Sous-ensemble YAML : `clé: valeur`, `clé: [a, b]`, ou liste en blocs « - »."""
+    """YAML subset: `key: value`, `key: [a, b]`, or a block list with "-"."""
     meta, key = {}, None
     for raw in text.split("\n"):
         if not raw.strip() or raw.lstrip().startswith("#"):
@@ -117,7 +117,7 @@ def parse_fm(text):
             continue
         m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", raw)
         if not m:
-            raise ValueError(f"ligne de front matter illisible : {raw!r}")
+            raise ValueError(f"unreadable front matter line: {raw!r}")
         key, val = m.group(1), m.group(2).strip()
         if val.startswith("["):
             try:
@@ -145,7 +145,7 @@ def read_doc(path):
     text = Path(path).read_text(encoding="utf-8")
     m = FM_RE.match(text)
     if not m:
-        raise ValueError("front matter YAML manquant")
+        raise ValueError("missing YAML front matter")
     return parse_fm(m.group(1)), m.group(2).lstrip("\n")
 
 
@@ -157,7 +157,7 @@ def write_doc(path, meta, body):
     tmp.replace(path)
 
 
-# ---------------------------------------------------------------- lecture du dépôt
+# ---------------------------------------------------------------- reading the repository
 
 def note_paths(root):
     for info in TYPES.values():
@@ -175,7 +175,7 @@ def load_notes(root):
         try:
             meta, body = read_doc(p)
         except (ValueError, OSError) as e:
-            errors.append(f"{rel} : {e}")
+            errors.append(f"{rel}: {e}")
             continue
         notes.append({"meta": meta, "body": body, "path": p, "rel": rel})
     return notes, errors
@@ -200,7 +200,7 @@ def load_inputs(root):
 
 
 def load_history(root):
-    return load_docs(root, "history", "trt-")
+    return load_docs(root, "history", "run-")
 
 
 def qfile(root):
@@ -249,7 +249,7 @@ def body_note_links(root, note, by_rel):
     return sorted(set(ids))
 
 
-# ---------------------------------------------------------------- structure des fiches (schema/fiches.json)
+# ---------------------------------------------------------------- note structure (schema/notes.json)
 
 def _n(s):
     s = unicodedata.normalize("NFD", str(s)).encode("ascii", "ignore").decode().lower()
@@ -257,24 +257,24 @@ def _n(s):
 
 
 def spec(t):
-    return FS["types"].get(t)
+    return NS["types"].get(t)
 
 
 def canon_map(sp):
     out = {}
     for s in sp.get("sections", []):
-        out[_n(s["titre"])] = s["titre"]
-        for a in s.get("alias", []):
-            out.setdefault(_n(a), s["titre"])
+        out[_n(s["title"])] = s["title"]
+        for a in s.get("aliases", []):
+            out.setdefault(_n(a), s["title"])
     return out
 
 
-def defaut(sp):
-    return next((s["titre"] for s in sp.get("sections", []) if s.get("defaut")), sp.get("sections", [{}])[0].get("titre"))
+def default_section(sp):
+    return next((s["title"] for s in sp.get("sections", []) if s.get("default")), sp.get("sections", [{}])[0].get("title"))
 
 
 def parse_body(body):
-    """(avant le titre, titre, introduction, [[section, lignes]])."""
+    """(before the title, title, introduction, [[section, lines]])."""
     lines = body.split("\n")
     i, pre = 0, []
     while i < len(lines) and not lines[i].startswith("# "):
@@ -308,21 +308,21 @@ def blocks(lines):
 
 
 def split_intro(intro):
-    """(ouverture, reste) : l'ouverture = les paragraphes avant la première puce ou le premier tableau."""
-    ouv, rest, seen = [], [], False
+    """(opening, rest): the opening = paragraphs before the first bullet or table."""
+    opening, rest, seen = [], [], False
     for b in blocks(intro):
         if seen:
             rest.append(b)
             continue
         k = next((j for j, l in enumerate(b) if STRUCT.match(l)), None)
         if k is None:
-            ouv.append(b)
+            opening.append(b)
         else:
             if k:
-                ouv.append(b[:k])
+                opening.append(b[:k])
             rest.append(b[k:])
             seen = True
-    return ouv, rest
+    return opening, rest
 
 
 def _clean(lines):
@@ -350,8 +350,8 @@ def _promote_first_bullet(rest):
     return [" ".join(para)], ([left] if left else []) + rest[1:]
 
 
-def normaliser(meta, body):
-    """Remet une fiche dans la forme de son type, sans rien perdre."""
+def normalize(meta, body):
+    """Put a note back into the shape of its type, without losing anything."""
     sp = spec(meta.get("type"))
     if not sp:
         return body
@@ -360,21 +360,21 @@ def normaliser(meta, body):
     if h1 and h1 == title + " " + TBC:
         title = h1
     intro = [l for l in pre if l.strip()] + ([""] if any(l.strip() for l in pre) else []) + intro
-    ouv, rest = split_intro(intro)
+    opening, rest = split_intro(intro)
     out = [f"# {title}", ""]
-    if sp.get("libre"):
-        if ouv or rest:
-            out += [_clean(["\n".join(b) + "\n" for b in ouv + rest]), ""]
+    if sp.get("free"):
+        if opening or rest:
+            out += [_clean(["\n".join(b) + "\n" for b in opening + rest]), ""]
         for t, lines in secs:
             c = _clean(lines)
             out += [f"## {t}", ""] + ([c, ""] if c else [])
     else:
-        cmap, dflt = canon_map(sp), defaut(sp)
-        if not ouv and rest and sp.get("promouvoir", True):
+        cmap, dflt = canon_map(sp), default_section(sp)
+        if not opening and rest:
             p, rest = _promote_first_bullet(rest)
             if p:
-                ouv = [p]
-        order = [s["titre"] for s in sp["sections"]]
+                opening = [p]
+        order = [s["title"] for s in sp["sections"]]
         content = collections.OrderedDict((t, []) for t in order)
         if rest:
             content[dflt] += ["\n".join(b) + "\n" for b in rest]
@@ -386,8 +386,8 @@ def normaliser(meta, body):
                 last = c
             else:
                 content[last or dflt] += ["", f"### {t}"] + _demote(lines)
-        if ouv:
-            out += [_clean(["\n".join(b) + "\n" for b in ouv]), ""]
+        if opening:
+            out += [_clean(["\n".join(b) + "\n" for b in opening]), ""]
         for t in order:
             c = _clean(content[t])
             if c:
@@ -413,67 +413,67 @@ def tables(lines):
     return out
 
 
-def controler(n):
-    """(erreurs, manquements) de structure d'une fiche."""
+def check_structure(n):
+    """(errors, gaps) in a note's structure."""
     m, rel = n["meta"], n["rel"]
     sp = spec(m.get("type"))
     if not sp:
         return [], []
-    errors, manques = [], []
+    errors, gaps = [], []
     pre, h1, intro, secs = parse_body(n["body"])
     if any(l.strip() for l in pre):
-        errors.append(f"{rel} : du texte précède le titre « # {m.get('title')} »")
+        errors.append(f"{rel}: text before the title \"# {m.get('title')}\"")
     if h1 is None:
-        errors.append(f"{rel} : titre « # {m.get('title')} » absent")
+        errors.append(f"{rel}: title \"# {m.get('title')}\" missing")
     elif h1 not in (str(m.get("title", "")).strip(), str(m.get("title", "")).strip() + " " + TBC):
-        errors.append(f"{rel} : le titre « # {h1} » diffère du champ title « {m.get('title')} »")
-    ouv, rest = split_intro(intro)
-    if not sp.get("libre"):
-        cmap, order = canon_map(sp), [s["titre"] for s in sp["sections"]]
+        errors.append(f"{rel}: title \"# {h1}\" differs from the title field \"{m.get('title')}\"")
+    opening, rest = split_intro(intro)
+    if not sp.get("free"):
+        cmap, order = canon_map(sp), [s["title"] for s in sp["sections"]]
         if rest:
-            errors.append(f"{rel} : puces ou tableau hors section (à mettre dans « {defaut(sp)} »)")
+            errors.append(f"{rel}: bullets or table outside any section (put them in \"{default_section(sp)}\")")
         seen = []
         for t, _ in secs:
             c = cmap.get(_n(t))
             if not c:
-                errors.append(f"{rel} : section « {t} » inconnue pour ce type (sections : {', '.join(order)})")
+                errors.append(f"{rel}: section \"{t}\" unknown for this type (sections: {', '.join(order)})")
             elif c != t:
-                errors.append(f"{rel} : section « {t} » à renommer « {c} »")
+                errors.append(f"{rel}: section \"{t}\" should be renamed \"{c}\"")
             elif t in seen:
-                errors.append(f"{rel} : section « {t} » en double")
+                errors.append(f"{rel}: section \"{t}\" duplicated")
             elif seen and order.index(t) < order.index(seen[-1]):
-                errors.append(f"{rel} : section « {t} » hors d'ordre (ordre : {', '.join(order)})")
+                errors.append(f"{rel}: section \"{t}\" out of order (order: {', '.join(order)})")
             if c and c not in seen:
                 seen.append(c)
-    if not errors and normaliser(m, n["body"]) != n["body"]:
-        errors.append(f"{rel} : mise en forme à reprendre (lancer « normalise »)")
-    if not ouv:
-        manques.append(("ouverture", rel, sp.get("ouverture", "")))
-    if m.get("tableau_long") != "oui":
+    if not errors and normalize(m, n["body"]) != n["body"]:
+        errors.append(f"{rel}: formatting to fix (run \"normalize\")")
+    if not opening:
+        gaps.append(("opening", rel, sp.get("opening", "")))
+    if m.get("long_table") != "yes":
         for t, lines in [("(introduction)", intro)] + [(t, l) for t, l in secs]:
-            big = [x for x in tables(lines) if x > FS["limites"]["tableau_lignes"]]
+            big = [x for x in tables(lines) if x > NS["limits"]["table_rows"]]
             if big:
-                manques.append(("tableau", rel, f"section « {t} » : tableau de {max(big)} lignes ; en faire une fiche à part"))
-    return errors, manques
+                gaps.append(("table", rel, f"section \"{t}\": table of {max(big)} rows; make it a note of its own"))
+    return errors, gaps
 
 
 def guide_text(t):
     sp = spec(t)
     if not sp:
-        return f"Type « {t} » inconnu."
-    out = [f"Structure d'une fiche « {t} » ({TYPES[t]['label']}) :", "  # Titre", f"  Ouverture : {sp.get('ouverture', '')}"]
-    if sp.get("libre"):
-        out.append("  Sections : libres (## …), courtes, une idée par section.")
+        return f"Unknown type \"{t}\"."
+    out = [f"Structure of a \"{t}\" note ({TYPES[t]['label']}):", "  # Title", f"  Opening: {sp.get('opening', '')}"]
+    if sp.get("free"):
+        out.append("  Sections: free (## …), short, one idea per section.")
     for s in sp.get("sections", []):
-        out.append(f"  ## {s['titre']}{' (par défaut)' if s.get('defaut') else ''} — {s['contient']}")
+        out.append(f"  ## {s['title']}{' (default)' if s.get('default') else ''} — {s['contains']}")
     return "\n".join(out)
 
 
-# ---------------------------------------------------------------- manquements et fraîcheur
+# ---------------------------------------------------------------- gaps and freshness
 
 def review_due(m):
-    """Date de revue dépassée : `review_by` explicite, sinon `updated` + review_months pour les fiches actives."""
-    if m.get("status") in ("archivée", "remplacée"):
+    """Review date passed: explicit `review_by`, otherwise `updated` + review_months for active notes."""
+    if m.get("status") in ("archived", "superseded"):
         return None
     d = m.get("review_by")
     if not d and m.get("updated"):
@@ -481,60 +481,59 @@ def review_due(m):
             u = datetime.date.fromisoformat(str(m["updated"]))
         except ValueError:
             return None
-        months = LIMITS["review_months"]
-        y, mo = divmod(u.month - 1 + months, 12)
+        y, mo = divmod(u.month - 1 + LIMITS["review_months"], 12)
         d = datetime.date(u.year + y, mo + 1, min(u.day, 28)).isoformat()
     return d if d and str(d) < today() else None
 
 
-def manquements(root, notes, with_review=False):
-    """Manquements de structure ; avec with_review, aussi les fiches à relire (dépend de la date : jamais dans index/)."""
-    res = {"ouverture": [], "tableau": [], "responsable": [], "revue": []}
+def find_gaps(root, notes, with_review=False):
+    """Structural gaps; with with_review, also notes due for review (date-dependent: never in index/)."""
+    res = {"opening": [], "table": [], "owner": [], "review": []}
     for n in notes:
-        for kind, rel, detail in controler(n)[1]:
+        for kind, rel, detail in check_structure(n)[1]:
             res[kind].append((rel, detail))
         m = n["meta"]
         d = review_due(m) if with_review else None
         if d:
-            res["revue"].append((n["rel"], f"à relire depuis le {d}"))
+            res["review"].append((n["rel"], f"due for review since {d}"))
         if m.get("type") in ("process", "policy", "tool") and not m.get("owner"):
-            res["responsable"].append((n["rel"], "aucun responsable (owner)"))
+            res["owner"].append((n["rel"], "no owner"))
     return res
 
 
-TITRES = {"ouverture": "Fiches sans phrase d'ouverture", "tableau": "Tableaux trop longs écrits à la main",
-          "revue": "Fiches à relire (date de revue dépassée)", "responsable": "Processus, règles et outils sans responsable"}
+GAP_TITLES = {"opening": "Notes without an opening sentence", "table": "Hand-written tables that are too long",
+              "owner": "Processes, policies and tools without an owner", "review": "Notes due for review"}
 
 
-def manquements_md(res):
-    lines = ["# Manquements", "", "_Fichier généré par `scripts/tim.py index` — ne pas modifier à la main._", ""]
+def gaps_md(res):
+    lines = ["# Gaps", "", "_Generated by `scripts/tim.py index` — do not edit by hand._", ""]
     total = 0
     for k, items in res.items():
         if not items:
             continue
         total += len(items)
-        lines += [f"## {TITRES[k]} ({len(items)})", ""]
+        lines += [f"## {GAP_TITLES[k]} ({len(items)})", ""]
         lines += [f"- [{rel}](../{rel}) — {d}" for rel, d in items]
         lines.append("")
     if not total:
-        lines.append("Aucun manquement.")
+        lines.append("No gaps.")
     return "\n".join(lines).rstrip() + "\n"
 
 
 # ---------------------------------------------------------------- index
 
-OVERVIEW_SEED = """# Vue d'ensemble
+OVERVIEW_SEED = """# Overview
 
-Point d'entrée court de la mémoire de l'organisation. La partie « à la main » résume les
-priorités du moment ; le reste est généré. Limite de taille : `schema/types.json`.
+Short entry point to the organization's memory. The hand-kept part summarizes current
+priorities; the rest is generated. Size limit: `schema/types.json`.
 
-## Priorités du moment (tenu à la main)
+## Current priorities (kept by hand)
 
-- (rien pour l'instant)
+- (nothing yet)
 
-## Points en attente d'une décision (tenu à la main)
+## Waiting for a decision (kept by hand)
 
-- (rien pour l'instant)
+- (nothing yet)
 
 """ + AUTO_START + "\n" + AUTO_END + "\n"
 
@@ -565,32 +564,31 @@ def build_index(root):
     entries.sort(key=lambda e: e["id"])
     files = {"index/catalog.jsonl": "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries)}
     for t, es in sorted(topics.items()):
-        lines = [f"# Sujet : {t}", "", "_Fichier généré par `scripts/tim.py index` — ne pas modifier à la main._", ""]
+        lines = [f"# Topic: {t}", "", "_Generated by `scripts/tim.py index` — do not edit by hand._", ""]
         for e in sorted(es, key=lambda e: (e["type"], norm(e["title"]))):
             s = f" — {e['summary']}" if e["summary"] else ""
             lines.append(f"- [{e['title']}](../../{e['path']}) · {e['type']} · {e['status']}{s}")
         files[f"index/topics/{slugify(t)}.md"] = "\n".join(lines) + "\n"
-    manq = manquements(root, notes)
-    files["index/manquements.md"] = manquements_md(manq)
+    gaps = find_gaps(root, notes)
+    files["index/gaps.md"] = gaps_md(gaps)
 
     inputs, hist, qs = load_inputs(root), load_history(root), load_questions(root)
     per_type = collections.Counter(e["type"] for e in entries)
     detail = ", ".join(f"{TYPES[t]['label'].lower()} {c}" for t, c in per_type.items() if t in TYPES)
-    auto = ["## État (généré)", "", f"- Fiches : {len(entries)}" + (f" ({detail})" if detail else "")]
-    auto.append(f"- Apports en attente : {sum(1 for i in inputs if i['meta'].get('status') != 'traité')}")
-    auto.append(f"- Traitements interrompus : {sum(1 for h in hist if h['meta'].get('status') == 'en-cours')}")
-    nm = {k: len(v) for k, v in manq.items() if v}
-    auto.append(f"- [Manquements](manquements.md) : {sum(nm.values())}")
+    auto = ["## Status (generated)", "", f"- Notes: {len(entries)}" + (f" ({detail})" if detail else "")]
+    auto.append(f"- Pending inputs: {sum(1 for i in inputs if i['meta'].get('status') != 'processed')}")
+    auto.append(f"- Interrupted runs: {sum(1 for h in hist if h['meta'].get('status') == 'in-progress')}")
+    auto.append(f"- [Gaps](gaps.md): {sum(len(v) for v in gaps.values())}")
     states = collections.Counter(q.get("state") for q in qs)
-    auto.append("- Questions : " + (", ".join(f"{c} {s}" for s, c in sorted(states.items())) or "aucune"))
-    todo = [e for e in entries if e["status"] == "à-vérifier"]
-    prop = [e for e in entries if e.get("trust") == "proposée"]
+    auto.append("- Questions: " + (", ".join(f"{c} {s}" for s, c in sorted(states.items())) or "none"))
+    todo = [e for e in entries if e["status"] == "to-verify"]
+    prop = [e for e in entries if e.get("trust") == "proposed"]
     if todo:
-        auto += ["", "### Fiches à vérifier", ""] + [f"- [{e['title']}](../{e['path']})" for e in todo]
+        auto += ["", "### Notes to verify", ""] + [f"- [{e['title']}](../{e['path']})" for e in todo]
     if prop:
-        auto += ["", "### Sources dont la qualification attend une décision", ""] + [f"- [{e['title']}](../{e['path']})" for e in prop]
-    auto += ["", "### Sujets", ""]
-    auto += [f"- [{t}](topics/{slugify(t)}.md) — {len(es)} fiche(s)" for t, es in sorted(topics.items())] or ["- (aucun sujet pour l'instant)"]
+        auto += ["", "### Sources whose qualification awaits a decision", ""] + [f"- [{e['title']}](../{e['path']})" for e in prop]
+    auto += ["", "### Topics", ""]
+    auto += [f"- [{t}](topics/{slugify(t)}.md) — {len(es)} note(s)" for t, es in sorted(topics.items())] or ["- (no topics yet)"]
     block = AUTO_START + "\n" + "\n".join(auto) + "\n" + AUTO_END
     ov = root / "index" / "overview.md"
     text = ov.read_text(encoding="utf-8") if ov.exists() else OVERVIEW_SEED
@@ -608,7 +606,7 @@ def index_diff(root):
     stale = [rel for rel, c in files.items() if not (root / rel).exists() or (root / rel).read_text(encoding="utf-8") != c]
     td = root / "index" / "topics"
     if td.is_dir():
-        stale += [p.relative_to(root).as_posix() + " (obsolète)" for p in td.glob("*.md") if p.relative_to(root).as_posix() not in files]
+        stale += [p.relative_to(root).as_posix() + " (obsolete)" for p in td.glob("*.md") if p.relative_to(root).as_posix() not in files]
     return files, stale
 
 
@@ -633,15 +631,15 @@ def read_catalog(root):
     return [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-# ---------------------------------------------------------------- contrôles
+# ---------------------------------------------------------------- checks
 
 def q_level(q):
-    return q.get("niveau") or "réflexive"
+    return q.get("level") or "reflective"
 
 
 def q_words_ok(level, n):
     lo, hi = LIMITS["question_simple_words"] if level == "simple" else LIMITS["question_words"]
-    return lo <= n <= hi, f"entre {lo} et {hi} mots"
+    return lo <= n <= hi, f"between {lo} and {hi} words"
 
 
 def checked_md_files(root):
@@ -668,27 +666,27 @@ def run_check(root):
         m, rel = n["meta"], n["rel"]
         for k in SCHEMA["note_required"]:
             if k not in m or (m[k] == "" and k not in ("provenance", "links")):
-                errors.append(f"{rel} : champ obligatoire manquant « {k} »")
+                errors.append(f"{rel}: missing required field \"{k}\"")
         t = m.get("type", "")
         if t not in TYPES:
-            errors.append(f"{rel} : type inconnu « {t} »")
+            errors.append(f"{rel}: unknown type \"{t}\"")
         else:
             if not str(m.get("id", "")).startswith(TYPES[t]["prefix"] + "-"):
-                errors.append(f"{rel} : l'identifiant doit commencer par « {TYPES[t]['prefix']}- »")
+                errors.append(f"{rel}: the id must start with \"{TYPES[t]['prefix']}-\"")
             if not rel.startswith(TYPES[t]["dir"] + "/"):
-                errors.append(f"{rel} : une fiche « {t} » doit être dans {TYPES[t]['dir']}/")
+                errors.append(f"{rel}: a \"{t}\" note must be in {TYPES[t]['dir']}/")
         if m.get("status") and m["status"] not in SCHEMA["note_statuses"]:
-            errors.append(f"{rel} : statut inconnu « {m['status']} »")
+            errors.append(f"{rel}: unknown status \"{m['status']}\"")
         if m.get("confidentiality") and m["confidentiality"] not in CONF:
-            errors.append(f"{rel} : confidentialité inconnue « {m['confidentiality']} » ({', '.join(CONF)})")
+            errors.append(f"{rel}: unknown confidentiality \"{m['confidentiality']}\" ({', '.join(CONF)})")
         for k in ("provenance", "links", "aliases", "keywords", "topics"):
             if k in m and not isinstance(m[k], list):
-                errors.append(f"{rel} : « {k} » doit être une liste")
+                errors.append(f"{rel}: \"{k}\" must be a list")
         if m.get("review_by") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(m["review_by"])):
-            errors.append(f"{rel} : review_by doit être une date AAAA-MM-JJ")
+            errors.append(f"{rel}: review_by must be a YYYY-MM-DD date")
         i = m.get("id")
         if i in seen:
-            errors.append(f"identifiant en double « {i} » : {seen[i]} et {rel}")
+            errors.append(f"duplicate id \"{i}\": {seen[i]} and {rel}")
         seen[i] = rel
     ids = set(seen)
     by_rel = {n["rel"]: n["meta"].get("id", "") for n in notes}
@@ -696,111 +694,110 @@ def run_check(root):
         m, rel = n["meta"], n["rel"]
         for i in as_list(m.get("provenance")):
             if i not in input_ids:
-                errors.append(f"{rel} : provenance inconnue « {i} » (aucun apport dans inbox/)")
+                errors.append(f"{rel}: unknown provenance \"{i}\" (no input in inbox/)")
         declared = set(as_list(m.get("links")))
         for i in declared:
             if i not in ids:
-                errors.append(f"{rel} : lien vers une fiche inexistante « {i} »")
+                errors.append(f"{rel}: link to a missing note \"{i}\"")
         for i in body_note_links(root, n, by_rel):
             if i not in declared:
-                errors.append(f"{rel} : le texte pointe vers « {i} » absent du champ links")
+                errors.append(f"{rel}: the text links to \"{i}\", which is missing from the links field")
         if m.get("type") == "source":
             trust = m.get("trust", "")
             if trust not in SCHEMA["source_trust"]:
-                errors.append(f"{rel} : qualification inconnue « {trust} »")
+                errors.append(f"{rel}: unknown trust \"{trust}\"")
             if not (m.get("url") or m.get("reference")):
-                errors.append(f"{rel} : une source doit avoir « url » ou « reference »")
+                errors.append(f"{rel}: a source needs \"url\" or \"reference\"")
             if trust in SCHEMA["source_trust_explicit"]:
                 if m.get("trust_declared_in") not in input_ids:
-                    errors.append(f"{rel} : « {trust} » exige trust_declared_in = l'apport où cela a été dit explicitement")
+                    errors.append(f"{rel}: \"{trust}\" requires trust_declared_in = the input where it was stated explicitly")
                 if not m.get("trust_scope"):
-                    errors.append(f"{rel} : « {trust} » exige un périmètre (trust_scope)")
-            if trust == "proposée" and not m.get("trust_proposed"):
-                errors.append(f"{rel} : « proposée » exige le texte de la proposition (trust_proposed)")
-        errors += controler(n)[0]
-    # secrets : nulle part dans les fiches, les apports ni les questions
+                    errors.append(f"{rel}: \"{trust}\" requires a scope (trust_scope)")
+            if trust == "proposed" and not m.get("trust_proposed"):
+                errors.append(f"{rel}: \"proposed\" requires the proposal text (trust_proposed)")
+        errors += check_structure(n)[0]
     for p in list(note_paths(root)) + [i["path"] for i in inputs] + [qfile(root)]:
         if p.exists():
             for label in secret_hits(p.read_text(encoding="utf-8")):
-                errors.append(f"{p.relative_to(root).as_posix()} : contient apparemment un secret ({label}) — à retirer avant tout enregistrement")
+                errors.append(f"{p.relative_to(root).as_posix()}: appears to contain a secret ({label}) — remove it before saving")
     for p in checked_md_files(root):
         rel = p.relative_to(root).as_posix()
         for href in local_links(p.read_text(encoding="utf-8")):
             if not resolve(root, rel, href).exists():
-                errors.append(f"{rel} : lien cassé → {href}")
+                errors.append(f"{rel}: broken link → {href}")
     hist_by_input = {h["meta"].get("input"): h for h in hist}
     seen_in = set()
     for i in inputs:
         m, rel = i["meta"], i["rel"]
         if m.get("_error"):
-            errors.append(f"{rel} : {m['_error']}")
+            errors.append(f"{rel}: {m['_error']}")
             continue
         if m.get("id") in seen_in:
-            errors.append(f"apport en double « {m.get('id')} »")
+            errors.append(f"duplicate input \"{m.get('id')}\"")
         seen_in.add(m.get("id"))
         if m.get("status") not in SCHEMA["input_statuses"]:
-            errors.append(f"{rel} : statut d'apport inconnu « {m.get('status')} »")
+            errors.append(f"{rel}: unknown input status \"{m.get('status')}\"")
         if sha(i["body"].strip()) != m.get("sha256"):
-            errors.append(f"{rel} : le texte de l'apport a été modifié (empreinte différente)")
+            errors.append(f"{rel}: the input text was modified (hash differs)")
         for a, h in zip(as_list(m.get("attachments")), as_list(m.get("attachment_sha256"))):
             ap = root / a
             if not ap.exists():
-                errors.append(f"{rel} : pièce jointe absente → {a}")
+                errors.append(f"{rel}: missing attachment → {a}")
             elif sha(ap.read_bytes()) != h:
-                errors.append(f"{rel} : pièce jointe modifiée → {a}")
-        if m.get("mode") == "filtrage" and m.get("status") == "traité" and (root / FILTRAGE / m["id"]).exists():
-            errors.append(f"{rel} : document confidentiel encore présent dans {FILTRAGE}/ après traitement")
-        if m.get("status") == "traité":
+                errors.append(f"{rel}: modified attachment → {a}")
+        if m.get("mode") == "filtering" and m.get("status") == "processed" and (root / FILTERING / m["id"]).exists():
+            errors.append(f"{rel}: confidential document still present in {FILTERING}/ after processing")
+        if m.get("status") == "processed":
             h = hist_by_input.get(m.get("id"))
-            if not h or h["meta"].get("status") != "terminé":
-                errors.append(f"{rel} : marqué traité sans traitement terminé dans history/")
+            if not h or h["meta"].get("status") != "done":
+                errors.append(f"{rel}: marked processed without a finished run in history/")
     for h in hist:
         m, rel = h["meta"], h["rel"]
         if m.get("input") not in input_ids:
-            errors.append(f"{rel} : apport inconnu « {m.get('input')} »")
+            errors.append(f"{rel}: unknown input \"{m.get('input')}\"")
         if m.get("status") not in SCHEMA["processing_statuses"]:
-            errors.append(f"{rel} : statut de traitement inconnu")
+            errors.append(f"{rel}: unknown run status")
         for i in as_list(m.get("notes")):
             if i not in ids:
-                errors.append(f"{rel} : fiche inconnue « {i} »")
-        if m.get("status") == "en-cours":
-            warns.append(f"{rel} : traitement interrompu, à reprendre (begin {m.get('input')})")
+                errors.append(f"{rel}: unknown note \"{i}\"")
+        if m.get("status") == "in-progress":
+            warns.append(f"{rel}: interrupted run, to resume (begin {m.get('input')})")
     seen_q, seen_t = set(), set()
     for q in qs:
         qid = q.get("id", "?")
         if qid in seen_q:
-            errors.append(f"question en double « {qid} »")
+            errors.append(f"duplicate question \"{qid}\"")
         seen_q.add(qid)
         key = norm(q.get("text", ""))
         if key in seen_t:
-            errors.append(f"{qid} : texte de question en double")
+            errors.append(f"{qid}: duplicate question text")
         seen_t.add(key)
         ok, want = q_words_ok(q_level(q), count_words(q.get("text", "")))
         if not ok:
-            errors.append(f"{qid} : longueur hors limites, attendu {want} ({q_level(q)})")
+            errors.append(f"{qid}: length out of bounds, expected {want} ({q_level(q)})")
         if q.get("theme") not in SCHEMA["question_themes"]:
-            errors.append(f"{qid} : thème inconnu « {q.get('theme')} »")
+            errors.append(f"{qid}: unknown theme \"{q.get('theme')}\"")
         if q.get("state") not in SCHEMA["question_states"]:
-            errors.append(f"{qid} : état inconnu « {q.get('state')} »")
+            errors.append(f"{qid}: unknown state \"{q.get('state')}\"")
         if not q.get("reason"):
-            errors.append(f"{qid} : raison de sélection manquante")
+            errors.append(f"{qid}: missing reason")
         for i in q.get("notes", []):
             if i not in ids:
-                errors.append(f"{qid} : fiche liée inconnue « {i} »")
-        if q.get("state") == "répondue" and q.get("answer_input") not in input_ids:
-            errors.append(f"{qid} : répondue sans apport de réponse enregistré")
-    ready = sum(1 for q in qs if q.get("state") == "prête")
+                errors.append(f"{qid}: unknown linked note \"{i}\"")
+        if q.get("state") == "answered" and q.get("answer_input") not in input_ids:
+            errors.append(f"{qid}: answered without a recorded answer input")
+    ready = sum(1 for q in qs if q.get("state") == "ready")
     if notes and ready < LIMITS["question_reserve"]:
-        warns.append(f"réserve de questions : {ready} prêtes sur {LIMITS['question_reserve']} visées — à renouveler")
+        warns.append(f"question reserve: {ready} ready out of {LIMITS['question_reserve']} targeted — to replenish")
     _, stale = index_diff(root)
-    errors += [f"index périmé : {s} (lancer « index »)" for s in stale]
+    errors += [f"stale index: {s} (run \"index\")" for s in stale]
     ov = root / "index" / "overview.md"
     if ov.exists() and len(ov.read_text(encoding="utf-8")) > LIMITS["overview_chars"]:
-        errors.append(f"index/overview.md dépasse {LIMITS['overview_chars']} caractères : à condenser")
+        errors.append(f"index/overview.md exceeds {LIMITS['overview_chars']} characters: condense it")
     return errors, warns
 
 
-# ---------------------------------------------------------------- commandes : lecture
+# ---------------------------------------------------------------- commands: reading
 
 def cmd_init(root, args):
     for info in TYPES.values():
@@ -810,21 +807,21 @@ def cmd_init(root, args):
     if not qfile(root).exists():
         qfile(root).write_text("", encoding="utf-8")
     write_index(root)
-    print(f"Mémoire initialisée dans {root}")
+    print(f"Memory initialized in {root}")
 
 
 def cmd_index(root, args):
     write_index(root)
-    print(f"Index reconstruit : {len(read_catalog(root))} fiche(s).")
+    print(f"Index rebuilt: {len(read_catalog(root))} note(s).")
 
 
 def cmd_check(root, args):
     errors, warns = run_check(root)
     for w in warns:
-        print("AVERTISSEMENT", w)
+        print("WARNING", w)
     for e in errors:
-        print("ERREUR", e)
-    print("OK" if not errors else f"{len(errors)} erreur(s).")
+        print("ERROR", e)
+    print("OK" if not errors else f"{len(errors)} error(s).")
     return 1 if errors else 0
 
 
@@ -843,10 +840,13 @@ def match_score(e, terms):
     return score, hit_all
 
 
+def catalog(root):
+    return read_catalog(root) or [json.loads(l) for l in build_index(root)["index/catalog.jsonl"].splitlines() if l.strip()]
+
+
 def cmd_find(root, args):
-    cat = read_catalog(root) or build_index_entries(root)
     res = []
-    for e in cat:
+    for e in catalog(root):
         if args.type and e["type"] != args.type:
             continue
         s, all_ = match_score(e, args.terms)
@@ -856,78 +856,73 @@ def cmd_find(root, args):
     for _, e in res[:args.limit]:
         print(f"{e['id']}  {e['path']}  [{e['type']}, {e['confidentiality']}] {e['title']}" + (f" — {e['summary']}" if e["summary"] else ""))
     if not res:
-        print("Aucune fiche ne correspond (essayer --any, un alias ou un mot plus court).")
-
-
-def build_index_entries(root):
-    return [json.loads(l) for l in build_index(root)["index/catalog.jsonl"].splitlines() if l.strip()]
+        print("No matching note (try --any, an alias or a shorter word).")
 
 
 def allowed(conf, maxi):
-    return CONF.index(conf if conf in CONF else "restreint") <= CONF.index(maxi)
+    return CONF.index(conf if conf in CONF else "restricted") <= CONF.index(maxi)
 
 
 def cmd_brief(root, args):
-    """Une fiche et le résumé de ses voisines : le contexte à donner à une IA sur un sujet."""
-    cat = {e["id"]: e for e in (read_catalog(root) or build_index_entries(root))}
+    """A note plus a summary of its neighbors: the context to give an AI on a topic."""
+    cat = {e["id"]: e for e in catalog(root)}
     target = cat.get(args.query)
     if not target:
         scored = sorted(((match_score(e, args.query.split())[0], e) for e in cat.values()), key=lambda x: -x[0])
         target = scored[0][1] if scored and scored[0][0] else None
     if not target:
-        sys.exit("Aucune fiche trouvée.")
+        sys.exit("No note found.")
     if not allowed(target["confidentiality"], args.max):
-        sys.exit(f"{target['id']} est « {target['confidentiality']} » : au-delà du niveau demandé (--max {args.max}).")
+        sys.exit(f"{target['id']} is \"{target['confidentiality']}\": above the requested level (--max {args.max}).")
     print((root / target["path"]).read_text(encoding="utf-8").split("\n---\n", 1)[-1].strip())
     near = [cat[i] for i in dict.fromkeys(target["links"] + target["used_by"]) if i in cat and allowed(cat[i]["confidentiality"], args.max)]
     if near:
-        print("\n## Fiches voisines\n")
+        print("\n## Related notes\n")
         for e in near:
             print(f"- {e['title']} ({e['type']}, `{e['path']}`)" + (f" — {e['summary']}" if e["summary"] else ""))
 
 
 def cmd_bundle(root, args):
-    """Toutes les fiches actives jusqu'à un niveau de confidentialité, en un seul Markdown (pour une IA sans accès au dépôt)."""
+    """All active notes up to a confidentiality level, in a single Markdown file (for an AI without repository access)."""
     notes, _ = load_notes(root)
     keep = [n for n in notes if allowed(n["meta"].get("confidentiality", ""), args.max)
-            and n["meta"].get("status") not in ("archivée", "remplacée")]
+            and n["meta"].get("status") not in ("archived", "superseded")]
     keep.sort(key=lambda n: (list(TYPES).index(n["meta"]["type"]) if n["meta"].get("type") in TYPES else 99, norm(n["meta"].get("title", ""))))
-    out = [f"# Mémoire de l'organisation (TIM) — export « {args.max} »", "",
-           f"_Généré le {today()} par `scripts/tim.py bundle --max {args.max}` ; {len(keep)} fiche(s). Ne pas modifier : la source est le dépôt._", ""]
+    out = [f"# Organization memory (TIM) — \"{args.max}\" export", "",
+           f"_Generated on {today()} by `scripts/tim.py bundle --max {args.max}`; {len(keep)} note(s). Do not edit: the repository is the source._", ""]
     for n in keep:
         body = re.sub(r"^# ", "## ", n["body"].strip(), count=1)
         body = re.sub(r"\n## ", "\n### ", body)
-        body = re.sub(r"\[([^\]]*)\]\((?![a-zA-Z][a-zA-Z0-9+.-]*:)[^)\s]+\)", r"\1", body)   # liens internes : texte seul
-        out += [body, "",
-                f"_`{n['meta']['id']}` · {n['meta'].get('type')} · {n['meta'].get('confidentiality')} · mis à jour le {n['meta'].get('updated')}_", ""]
+        body = re.sub(r"\[([^\]]*)\]\((?![a-zA-Z][a-zA-Z0-9+.-]*:)[^)\s]+\)", r"\1", body)   # internal links: text only
+        out += [body, "", f"_`{n['meta']['id']}` · {n['meta'].get('type')} · {n['meta'].get('confidentiality')} · updated {n['meta'].get('updated')}_", ""]
     text = "\n".join(out).rstrip() + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
-        print(f"{len(keep)} fiche(s) écrites dans {args.out}.")
+        print(f"{len(keep)} note(s) written to {args.out}.")
     else:
         print(text)
 
 
 def cmd_audit(root, args):
-    """Manquements, y compris les fiches dont la date de relecture est passée."""
+    """Gaps, including notes whose review date has passed."""
     notes, _ = load_notes(root)
-    res = manquements(root, notes, with_review=True)
     total = 0
-    for k, items in res.items():
+    for k, items in find_gaps(root, notes, with_review=True).items():
         if items:
             total += len(items)
-            print(f"{TITRES[k]} : {len(items)}")
+            print(f"{GAP_TITLES[k]}: {len(items)}")
             for rel, d in items[:args.limit]:
                 print(f"  - {rel} — {d}")
-    print(f"{total} manquement(s).")
+    print(f"{total} gap(s).")
 
 
 def cmd_guide(root, args):
-    for t in ([args.type] if args.type else list(FS["types"])):
+    for t in ([args.type] if args.type else list(NS["types"])):
         print(guide_text(t) + "\n")
 
 
-def cmd_ou(root, args):
+def cmd_where(root, args):
+    """Which notes a text names (titles, aliases) and their sections."""
     notes, _ = load_notes(root)
     hits = []
     for n in notes:
@@ -938,19 +933,19 @@ def cmd_ou(root, args):
                 break
     for n in hits:
         sp = spec(n["meta"]["type"]) or {}
-        secs = [s["titre"] for s in sp.get("sections", [])]
-        print(f"{n['meta']['id']}  {n['rel']}  — {n['meta'].get('title')}" + (f"  sections : {', '.join(secs)}" if secs else "  sections libres"))
+        secs = [s["title"] for s in sp.get("sections", [])]
+        print(f"{n['meta']['id']}  {n['rel']}  — {n['meta'].get('title')}" + (f"  sections: {', '.join(secs)}" if secs else "  free sections"))
     if not hits:
-        print("Aucune fiche nommée dans ce texte : chercher avec « find », sinon créer avec « new » (voir « guide »).")
-    print("Rappel : un fait, un seul endroit ; la section se choisit avec « guide <type> ».")
+        print("No note is named in this text: search with \"find\", otherwise create one with \"new\" (see \"guide\").")
+    print("Reminder: one fact, one place; pick the section with \"guide <type>\".")
 
 
 def cmd_titles(root, args):
-    for e in read_catalog(root) or build_index_entries(root):
+    for e in catalog(root):
         print(f"{e['id']}\t{e['type']}\t{e['title']}")
 
 
-# ---------------------------------------------------------------- commandes : écriture
+# ---------------------------------------------------------------- commands: writing
 
 def new_id(root, prefix):
     existing = {n["meta"].get("id") for n in load_notes(root)[0]}
@@ -962,17 +957,17 @@ def new_id(root, prefix):
 
 def cmd_new(root, args):
     if args.type not in TYPES:
-        sys.exit(f"Type inconnu. Types : {', '.join(TYPES)}")
+        sys.exit(f"Unknown type. Types: {', '.join(TYPES)}")
     if args.confidentiality not in CONF:
-        sys.exit(f"Confidentialité inconnue. Niveaux : {', '.join(CONF)}")
+        sys.exit(f"Unknown confidentiality. Levels: {', '.join(CONF)}")
     info = TYPES[args.type]
     path = root / info["dir"] / (slugify(args.slug or args.title) + ".md")
     if path.exists():
-        sys.exit(f"Existe déjà : {path.relative_to(root)}")
+        sys.exit(f"Already exists: {path.relative_to(root)}")
     tpl = (REPO / "templates" / ("source.md" if args.type == "source" else "note.md")).read_text(encoding="utf-8")
     nid = args.id or new_id(root, info["prefix"])
     tpl = tpl.replace("{{id}}", nid).replace("{{type}}", args.type).replace("{{date}}", today())
-    tpl = tpl.replace("confidentiality: interne", f"confidentiality: {args.confidentiality}")
+    tpl = tpl.replace("confidentiality: internal", f"confidentiality: {args.confidentiality}")
     tpl = tpl.replace("title: {{title}}", "title: " + json.dumps(args.title, ensure_ascii=False)).replace("{{title}}", args.title)
     tpl = re.sub(r"\n<!--.*?-->\n", "\n", tpl, flags=re.S)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -987,14 +982,14 @@ def do_capture(root, text, channel="agent", attachments=(), answers="", author="
     for a in attachments:
         ap = Path(a).expanduser()
         if not ap.is_file():
-            raise SystemExit(f"Pièce jointe inaccessible pour ce processus : {a} — rien n'a été enregistré.")
+            raise SystemExit(f"Attachment not accessible to this process: {a} — nothing was recorded.")
         att.append((ap, sha(ap.read_bytes())))
     if not body and not att:
-        raise SystemExit("Apport vide : rien à enregistrer.")
+        raise SystemExit("Empty input: nothing to record.")
     hits = secret_hits(body)
     if hits:
-        raise SystemExit(f"Refusé : l'apport contient apparemment un secret ({', '.join(hits)}). Le retirer, ou utiliser --filtrage.")
-    body = body or "(apport sans texte : voir la pièce jointe)"
+        raise SystemExit(f"Refused: the input appears to contain a secret ({', '.join(hits)}). Remove it, or use --filter.")
+    body = body or "(input without text: see the attachment)"
     h = sha(body)
     att_h = sorted(x[1] for x in att)
     for i in load_inputs(root):
@@ -1003,7 +998,7 @@ def do_capture(root, text, channel="agent", attachments=(), answers="", author="
             return i["meta"]["id"], i["rel"], True
     when = received or now()
     iid = f"in-{when.strftime('%Y%m%d')}-{sha(h + ''.join(att_h) + (answers or ''))[:8]}"
-    meta = {"id": iid, "type": "input", "received": when.isoformat(), "channel": channel, "status": "en-attente", "sha256": h}
+    meta = {"id": iid, "type": "input", "received": when.isoformat(), "channel": channel, "status": "pending", "sha256": h}
     if author:
         meta["author"] = author
     if answers:
@@ -1011,7 +1006,7 @@ def do_capture(root, text, channel="agent", attachments=(), answers="", author="
     stored, hashes, refused = [], [], []
     for ap, ah in att:
         if ap.stat().st_size > LIMITS["attachment_bytes"]:
-            refused.append(f"{ap.name} ({ap.stat().st_size} octets, sha256 {ah[:16]})")
+            refused.append(f"{ap.name} ({ap.stat().st_size} bytes, sha256 {ah[:16]})")
             continue
         dest = root / "inbox" / "attachments" / f"{iid}--{re.sub(r'[^A-Za-z0-9._-]+', '-', ap.name)}"
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1028,31 +1023,31 @@ def do_capture(root, text, channel="agent", attachments=(), answers="", author="
     return iid, path.relative_to(root).as_posix(), False
 
 
-def do_capture_filtrage(root, text, files, channel, answers="", author=""):
-    """Mode filtrage : le document n'entre jamais dans le dépôt ; seule son empreinte est gardée."""
+def do_capture_filtering(root, text, files, channel, answers="", author=""):
+    """Filter mode: the document never enters the repository; only its hash is kept."""
     srcs = [Path(f).expanduser() for f in files]
     for s in srcs:
         if not s.is_file():
-            raise SystemExit(f"Fichier inaccessible pour ce processus : {s} — rien n'a été enregistré.")
-    parts = ([("texte.txt", text.strip().encode("utf-8"))] if text.strip() else []) + [(s.name, s.read_bytes()) for s in srcs]
+            raise SystemExit(f"File not accessible to this process: {s} — nothing was recorded.")
+    parts = ([("text.txt", text.strip().encode("utf-8"))] if text.strip() else []) + [(s.name, s.read_bytes()) for s in srcs]
     if not parts:
-        raise SystemExit("Apport vide : rien à enregistrer.")
+        raise SystemExit("Empty input: nothing to record.")
     hashes = sorted(sha(b) for _, b in parts)
-    desc = [f"{Path(n).suffix.lstrip('.') or 'texte'}, {len(b) // 1024 + 1} Ko" for n, b in parts]
-    body = f"Document soumis en mode filtrage ({' ; '.join(desc)}). Il n'est pas conservé : seul ce qui en a été extrait figure dans les fiches."
+    desc = [f"{Path(n).suffix.lstrip('.') or 'text'}, {len(b) // 1024 + 1} KB" for n, b in parts]
+    body = f"Document submitted in filter mode ({'; '.join(desc)}). It is not kept: only what was extracted from it appears in the notes."
     for i in load_inputs(root):
-        if sorted(as_list(i["meta"].get("filtrage_sha256"))) == hashes:
+        if sorted(as_list(i["meta"].get("filtering_sha256"))) == hashes:
             return i["meta"]["id"], i["rel"], True
     when = now()
     iid = f"in-{when.strftime('%Y%m%d')}-{sha(''.join(hashes))[:8]}"
-    tmp = root / FILTRAGE / iid
+    tmp = root / FILTERING / iid
     tmp.mkdir(parents=True, exist_ok=True)
     for k, (n, b) in enumerate(parts):
         (tmp / f"{k + 1}-{re.sub(r'[^A-Za-z0-9._-]+', '-', n)}").write_bytes(b)
     for s in srcs:
         s.unlink()
-    meta = {"id": iid, "type": "input", "received": when.isoformat(), "channel": channel, "status": "en-attente",
-            "mode": "filtrage", "filtrage_sha256": hashes, "sha256": sha(body)}
+    meta = {"id": iid, "type": "input", "received": when.isoformat(), "channel": channel, "status": "pending",
+            "mode": "filtering", "filtering_sha256": hashes, "sha256": sha(body)}
     if author:
         meta["author"] = author
     if answers:
@@ -1069,32 +1064,32 @@ def cmd_capture(root, args):
     elif args.text is not None:
         text = args.text
     elif args.attach or sys.stdin.isatty():
-        text = ""   # pièces jointes seules : ne pas attendre de texte
+        text = ""   # attachments only: do not wait for text
     else:
         text = sys.stdin.read()
-    if args.filtrage:
+    if args.filter:
         if args.file:
             Path(args.file).unlink()
-        iid, rel, dup = do_capture_filtrage(root, text, args.attach or [], args.channel, args.answers or "", args.by or "")
-        print(f"{iid} {rel}" + (" (déjà capturé : aucun doublon créé)" if dup else f" — document à lire dans {FILTRAGE}/{iid}/, supprimé par « finish »"))
+        iid, rel, dup = do_capture_filtering(root, text, args.attach or [], args.channel, args.answers or "", args.by or "")
+        print(f"{iid} {rel}" + (" (already captured: no duplicate created)" if dup else f" — read the document in {FILTERING}/{iid}/, deleted by \"finish\""))
         return
     iid, rel, dup = do_capture(root, text, args.channel, args.attach or [], args.answers or "", args.by or "")
-    print(f"{iid} {rel}" + (" (déjà capturé : aucun doublon créé)" if dup else ""))
+    print(f"{iid} {rel}" + (" (already captured: no duplicate created)" if dup else ""))
     if not dup:
         m, _ = read_doc(root / rel)
         for r in as_list(m.get("attachments_not_stored")):
-            print(f"AVERTISSEMENT pièce jointe trop lourde, non stockée dans Git : {r}")
+            print(f"WARNING attachment too large, not stored in Git: {r}")
 
 
 def find_input(root, iid):
     for i in load_inputs(root):
         if i["meta"].get("id") == iid:
             return i
-    sys.exit(f"Apport inconnu : {iid}")
+    sys.exit(f"Unknown input: {iid}")
 
 
 def hist_path(root, iid):
-    return root / "history" / iid[3:7] / f"trt-{iid[3:]}.md"
+    return root / "history" / iid[3:7] / f"run-{iid[3:]}.md"
 
 
 def cmd_begin(root, args):
@@ -1102,89 +1097,89 @@ def cmd_begin(root, args):
     hp = hist_path(root, args.input)
     if hp.exists():
         m, _ = read_doc(hp)
-        if m.get("status") == "terminé":
-            print(f"DÉJÀ TRAITÉ {m['id']} — fiches : {', '.join(as_list(m.get('notes'))) or 'aucune'}. Ne rien réécrire.")
+        if m.get("status") == "done":
+            print(f"ALREADY PROCESSED {m['id']} — notes: {', '.join(as_list(m.get('notes'))) or 'none'}. Do not rewrite anything.")
             return 0
-        print(f"REPRISE {m['id']} (commencé le {m.get('started')}) — vérifier les fiches déjà modifiées avant de continuer.")
+        print(f"RESUMING {m['id']} (started {m.get('started')}) — check the notes already modified before continuing.")
         return 0
-    meta = {"id": f"trt-{args.input[3:]}", "type": "processing", "input": args.input,
-            "started": now().isoformat(), "status": "en-cours", "notes": []}
-    write_doc(hp, meta, f"Traitement de l'apport [{args.input}]({os.path.relpath(inp['path'], hp.parent)}) en cours.")
+    meta = {"id": f"run-{args.input[3:]}", "type": "run", "input": args.input,
+            "started": now().isoformat(), "status": "in-progress", "notes": []}
+    write_doc(hp, meta, f"Processing of input [{args.input}]({os.path.relpath(inp['path'], hp.parent)}) in progress.")
     write_index(root)
-    print(f"DÉBUT {meta['id']} {hp.relative_to(root).as_posix()}")
-    if inp["meta"].get("mode") == "filtrage":
-        print(f"FILTRAGE : document dans {FILTRAGE}/{args.input}/ — extraire seulement ce qui est autorisé (AGENTS.md, « Mode filtrage »).")
+    print(f"STARTED {meta['id']} {hp.relative_to(root).as_posix()}")
+    if inp["meta"].get("mode") == "filtering":
+        print(f"FILTER MODE: document in {FILTERING}/{args.input}/ — extract only what is allowed (AGENTS.md, \"Filter mode\").")
 
 
 def cmd_finish(root, args):
     inp = find_input(root, args.input)
     hp = hist_path(root, args.input)
     if not hp.exists():
-        sys.exit("Aucun traitement commencé : lancer « begin » d'abord.")
+        sys.exit("No run started: use \"begin\" first.")
     meta, _ = read_doc(hp)
     notes, _ = load_notes(root)
     by_id = {n["meta"].get("id"): n for n in notes}
     ids = [x for x in (args.notes or "").split(",") if x]
     for i in ids:
         if i not in by_id:
-            sys.exit(f"Fiche inconnue : {i} — traitement non clôturé.")
+            sys.exit(f"Unknown note: {i} — run not closed.")
     for i in ids:
         n = by_id[i]
-        b = normaliser(n["meta"], n["body"])
+        b = normalize(n["meta"], n["body"])
         if b != n["body"]:
             write_doc(n["path"], n["meta"], b)
-            print(f"Remise en forme : {n['rel']}")
-    meta.update({"status": "terminé", "finished": now().isoformat(), "notes": ids})
+            print(f"Reformatted: {n['rel']}")
+    meta.update({"status": "done", "finished": now().isoformat(), "notes": ids})
     if args.uncertain:
         meta["uncertainties"] = args.uncertain
-    body = [f"Apport : [{args.input}]({os.path.relpath(inp['path'], hp.parent)})", "", "## Résumé", "", args.summary, ""]
+    body = [f"Input: [{args.input}]({os.path.relpath(inp['path'], hp.parent)})", "", "## Summary", "", args.summary, ""]
     if ids:
-        body += ["## Fiches concernées", ""] + [f"- [{by_id[i]['meta'].get('title', i)}]({os.path.relpath(by_id[i]['path'], hp.parent)}) (`{i}`)" for i in ids] + [""]
+        body += ["## Notes touched", ""] + [f"- [{by_id[i]['meta'].get('title', i)}]({os.path.relpath(by_id[i]['path'], hp.parent)}) (`{i}`)" for i in ids] + [""]
     if args.uncertain:
-        body += ["## Incertitudes et validations attendues", ""] + [f"- {u}" for u in args.uncertain] + [""]
+        body += ["## Uncertainties and pending approvals", ""] + [f"- {u}" for u in args.uncertain] + [""]
     write_doc(hp, meta, "\n".join(body))
     im, ib = inp["meta"], inp["body"]
-    im["status"] = "traité"
+    im["status"] = "processed"
     write_doc(inp["path"], im, ib)
     if im.get("answers"):
         qs = load_questions(root)
         for q in qs:
             if q["id"] == im["answers"]:
-                q.update({"state": "répondue", "answered": today(), "answer_input": im["id"]})
+                q.update({"state": "answered", "answered": today(), "answer_input": im["id"]})
         save_questions(root, qs)
     write_index(root)
-    if im.get("mode") == "filtrage":
-        shutil.rmtree(root / FILTRAGE / im["id"], ignore_errors=True)
-        print("Document filtré supprimé.")
-    print(f"TERMINÉ {meta['id']} — reste à enregistrer avec « save ».")
+    if im.get("mode") == "filtering":
+        shutil.rmtree(root / FILTERING / im["id"], ignore_errors=True)
+        print("Filtered document deleted.")
+    print(f"DONE {meta['id']} — still to be saved with \"save\".")
 
 
-def normalise_all(root, quiet=False):
+def normalize_all(root, quiet=False):
     notes, _ = load_notes(root)
     done = []
     for n in notes:
-        b = normaliser(n["meta"], n["body"])
+        b = normalize(n["meta"], n["body"])
         if b != n["body"]:
             write_doc(n["path"], n["meta"], b)
             done.append(n["rel"])
     if not quiet:
         for r in done:
-            print("Remise en forme :", r)
-        print(f"{len(done)} fiche(s) remise(s) en forme.")
+            print("Reformatted:", r)
+        print(f"{len(done)} note(s) reformatted.")
     return done
 
 
-def cmd_normalise(root, args):
-    normalise_all(root)
+def cmd_normalize(root, args):
+    normalize_all(root)
     write_index(root)
 
 
 def cmd_mv(root, args):
     old, new = (root / args.old).resolve(), (root / args.new).resolve()
     if not old.is_file():
-        sys.exit(f"Introuvable : {args.old}")
+        sys.exit(f"Not found: {args.old}")
     if new.exists():
-        sys.exit(f"Existe déjà : {args.new}")
+        sys.exit(f"Already exists: {args.new}")
 
     def rewrite(text, from_dir_old, from_dir_new, moved):
         def fix(m):
@@ -1214,7 +1209,7 @@ def cmd_mv(root, args):
             p.write_text(t2, encoding="utf-8")
             n += 1
     write_index(root)
-    print(f"Déplacé ; liens corrigés dans {n} fichier(s).")
+    print(f"Moved; links fixed in {n} file(s).")
 
 
 # ---------------------------------------------------------------- Git
@@ -1243,53 +1238,53 @@ def git_state(root, fetch=False):
 
 def cmd_status(root, args):
     inputs, hist = load_inputs(root), load_history(root)
-    pend = [i for i in inputs if i["meta"].get("status") != "traité"]
-    running = {h["meta"].get("input") for h in hist if h["meta"].get("status") == "en-cours"}
-    print(f"Apports en attente : {len(pend)}")
+    pend = [i for i in inputs if i["meta"].get("status") != "processed"]
+    running = {h["meta"].get("input") for h in hist if h["meta"].get("status") == "in-progress"}
+    print(f"Pending inputs: {len(pend)}")
     for i in pend:
-        print(f"  {i['meta'].get('id')} ({str(i['meta'].get('received', ''))[:10]})" + (" — traitement interrompu, à reprendre" if i["meta"].get("id") in running else ""))
+        print(f"  {i['meta'].get('id')} ({str(i['meta'].get('received', ''))[:10]})" + (" — interrupted run, to resume" if i["meta"].get("id") in running else ""))
     _, stale = index_diff(root)
-    print("Index : " + ("à jour" if not stale else "PÉRIMÉ (" + ", ".join(stale) + ")"))
+    print("Index: " + ("up to date" if not stale else "STALE (" + ", ".join(stale) + ")"))
     qs = load_questions(root)
-    print(f"Questions prêtes : {sum(1 for q in qs if q['state'] == 'prête')} · posée en attente : {', '.join(q['id'] for q in qs if q['state'] == 'posée') or 'aucune'}")
+    print(f"Ready questions: {sum(1 for q in qs if q['state'] == 'ready')} · asked, awaiting answer: {', '.join(q['id'] for q in qs if q['state'] == 'asked') or 'none'}")
     st = git_state(root, fetch=args.fetch)
     if not st["repo"]:
-        print("Git : pas de dépôt.")
+        print("Git: no repository.")
         return
-    print(f"Git : branche {st['branch']}, {len(st['dirty'])} fichier(s) non enregistré(s)")
+    print(f"Git: branch {st['branch']}, {len(st['dirty'])} unsaved file(s)")
     if not st["remote"]:
-        print("Dépôt distant : aucun « origin » configuré.")
+        print("Remote: no \"origin\" configured.")
     elif st["ahead"] is None:
-        print("Dépôt distant : la branche n'y existe pas encore.")
+        print("Remote: the branch does not exist there yet.")
     else:
         ok = not st["dirty"] and st["ahead"] == 0 and st["behind"] == 0
-        print(f"Dépôt distant : {st['ahead']} commit(s) à pousser, {st['behind']} à récupérer" + (" — tout est enregistré." if ok else " — PAS ENCORE ENREGISTRÉ."))
+        print(f"Remote: {st['ahead']} commit(s) to push, {st['behind']} to pull" + (" — everything is saved." if ok else " — NOT SAVED YET."))
 
 
 def cmd_save(root, args):
-    normalise_all(root, quiet=True)
+    normalize_all(root, quiet=True)
     write_index(root)
     errors, _ = run_check(root)
     if errors:
         for e in errors:
-            print("ERREUR", e)
-        print("NON ENREGISTRÉ : corriger les erreurs ci-dessus.")
+            print("ERROR", e)
+        print("NOT SAVED: fix the errors above.")
         return 1
     if git(root, "rev-parse", "--show-toplevel").returncode != 0:
-        print("NON ENREGISTRÉ : pas de dépôt Git.")
+        print("NOT SAVED: no Git repository.")
         return 1
     git(root, "add", "-A", "--", ".")
     if git(root, "diff", "--cached", "--quiet").returncode != 0:
         r = git(root, "commit", "-m", args.message)
         if r.returncode != 0:
-            print("NON ENREGISTRÉ : échec du commit.\n" + r.stdout + r.stderr)
+            print("NOT SAVED: commit failed.\n" + r.stdout + r.stderr)
             return 1
     branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if git(root, "remote", "get-url", "origin").returncode != 0:
-        print("ENREGISTRÉ LOCALEMENT SEULEMENT : aucun dépôt distant « origin ».")
+        print("SAVED LOCALLY ONLY: no \"origin\" remote.")
         return 0
     if git(root, "fetch", "origin").returncode != 0:
-        print("NON ENREGISTRÉ sur le dépôt distant : injoignable. Le commit local est conservé ; relancer « save ».")
+        print("NOT SAVED to the remote: unreachable. The local commit is kept; run \"save\" again.")
         return 2
     if git(root, "rev-parse", "--verify", "-q", f"origin/{branch}").returncode == 0:
         r = git(root, "rebase", "--autostash", f"origin/{branch}")
@@ -1301,56 +1296,56 @@ def cmd_save(root, args):
             idx = (root / "index").resolve()
             if not conflicted or not all(idx in (top / c).resolve().parents for c in conflicted):
                 git(root, "rebase", "--abort")
-                print("NON ENREGISTRÉ : une autre session a modifié les mêmes fichiers :\n  " + "\n  ".join(conflicted)
-                      + "\nRien n'a été écrasé. Le commit local est conservé ; résoudre puis relancer « save ».")
+                print("NOT SAVED: another session modified the same files:\n  " + "\n  ".join(conflicted)
+                      + "\nNothing was overwritten. The local commit is kept; resolve, then run \"save\" again.")
                 return 2
-            write_index(root)   # l'index est reconstructible : on le régénère au lieu de fusionner
+            write_index(root)   # the index can be rebuilt: regenerate it instead of merging
             git(root, "add", "-A", "--", str(idx))
             r = git(root, "rebase", "--continue")
         write_index(root)
         errors, _ = run_check(root)
         if errors:
             for e in errors:
-                print("ERREUR", e)
-            print("NON ENREGISTRÉ : la fusion avec les changements distants a créé des incohérences.")
+                print("ERROR", e)
+            print("NOT SAVED: merging with remote changes created inconsistencies.")
             return 2
         git(root, "add", "-A", "--", ".")
         if git(root, "diff", "--cached", "--quiet").returncode != 0:
-            git(root, "commit", "-m", "index : reconstruction après synchronisation")
+            git(root, "commit", "-m", "index: rebuild after sync")
     r = git(root, "push", "-u", "origin", branch)
     if r.returncode != 0:
-        print("NON ENREGISTRÉ sur le dépôt distant : le push a échoué.\n" + r.stderr.strip())
+        print("NOT SAVED to the remote: push failed.\n" + r.stderr.strip())
         return 2
     git(root, "fetch", "origin")
     head = git(root, "rev-parse", "HEAD").stdout.strip()
     remote = git(root, "rev-parse", f"origin/{branch}").stdout.strip()
     if head and head == remote:
-        print(f"ENREGISTRÉ sur le dépôt distant : {branch} @ {head[:10]} (confirmé par relecture).")
+        print(f"SAVED to the remote: {branch} @ {head[:10]} (confirmed by reading the remote back).")
         return 0
-    print("NON ENREGISTRÉ : le dépôt distant ne correspond pas au commit local.")
+    print("NOT SAVED: the remote does not match the local commit.")
     return 2
 
 
 # ---------------------------------------------------------------- questions
 
-def q_add(root, theme, text, reason, notes=(), level="réflexive", to=""):
+def q_add(root, theme, text, reason, notes=(), level="reflective", to=""):
     text = " ".join(text.split())
     if level not in SCHEMA["question_levels"]:
-        raise SystemExit(f"Niveau inconnu. Niveaux : {', '.join(SCHEMA['question_levels'])}")
+        raise SystemExit(f"Unknown level. Levels: {', '.join(SCHEMA['question_levels'])}")
     ok, want = q_words_ok(level, count_words(text))
     if not ok:
-        raise SystemExit(f"Refusée : attendu {want} pour une question {level} — « {text} ».")
+        raise SystemExit(f"Refused: expected {want} for a {level} question — \"{text}\".")
     if theme not in SCHEMA["question_themes"]:
-        raise SystemExit(f"Thème inconnu. Thèmes : {', '.join(SCHEMA['question_themes'])}")
+        raise SystemExit(f"Unknown theme. Themes: {', '.join(SCHEMA['question_themes'])}")
     qs = load_questions(root)
     if any(norm(q["text"]) == norm(text) for q in qs):
         return None
     q = {"id": "q-" + sha(norm(text))[:6], "theme": theme, "text": text, "notes": list(notes),
-         "reason": reason, "state": "prête", "created": today()}
+         "reason": reason, "state": "ready", "created": today()}
     if level == "simple":
-        q["niveau"] = "simple"
+        q["level"] = "simple"
     if to:
-        q["to"] = to   # rôle ou équipe la mieux placée pour répondre
+        q["to"] = to   # role or team best placed to answer
     qs.append(q)
     save_questions(root, qs)
     return q
@@ -1364,16 +1359,16 @@ def q_next_level(qs):
         if q_level(q) != "simple":
             break
         run += 1
-    return "réflexive" if run >= pat.count("simple") else "simple"
+    return "reflective" if run >= pat.count("simple") else "simple"
 
 
 def q_next(root, theme=None, to=None):
     qs = load_questions(root)
     for q in qs:
-        if q["state"] == "posée":
-            q.update({"state": "passée", "skipped": today()})
+        if q["state"] == "asked":
+            q.update({"state": "skipped", "skipped": today()})
     limit = (now().date() - datetime.timedelta(days=LIMITS["skip_cooldown_days"])).isoformat()
-    pool = [q for q in qs if q["state"] == "prête" or (q["state"] == "passée" and q.get("skipped", "") <= limit)]
+    pool = [q for q in qs if q["state"] == "ready" or (q["state"] == "skipped" and q.get("skipped", "") <= limit)]
     if theme:
         pool = [q for q in pool if q["theme"] == theme]
     if to:
@@ -1389,10 +1384,10 @@ def q_next(root, theme=None, to=None):
         d = q.get("asked", "")
         if d and d > last.get(q["theme"], ""):
             last[q["theme"]] = d
-    pool.sort(key=lambda q: (last.get(q["theme"], ""), -len(q.get("notes", [])), q["state"] != "prête", sha(q["id"] + today())))
+    pool.sort(key=lambda q: (last.get(q["theme"], ""), -len(q.get("notes", [])), q["state"] != "ready", sha(q["id"] + today())))
     chosen = pool[0]
     seq = max((q.get("asked_seq", 0) for q in qs), default=0) + 1
-    chosen.update({"state": "posée", "asked": today(), "asked_seq": seq})
+    chosen.update({"state": "asked", "asked": today(), "asked_seq": seq})
     save_questions(root, qs)
     write_index(root)
     return chosen
@@ -1405,17 +1400,17 @@ def cmd_question(root, args):
         return 0
     if a == "add":
         notes = [x for x in (args.notes or "").split(",") if x]
-        q = q_add(root, args.theme, args.text or "", args.reason or "", notes, args.niveau, args.to or "")
+        q = q_add(root, args.theme, args.text or "", args.reason or "", notes, args.level, args.to or "")
         write_index(root)
-        print(f"{q['id']} ajoutée" if q else "Déjà présente : aucun doublon créé.")
+        print(f"{q['id']} added" if q else "Already present: no duplicate created.")
         return 0
     if a == "next":
         q = q_next(root, args.theme, args.to)
         if not q:
-            print("Aucune question disponible : renouveler la réserve.")
+            print("No question available: replenish the reserve.")
             return 1
-        print(f"{q['id']} [{q['theme']}] {q['text']}" + (f"\n  pour : {q['to']}" if q.get("to") else "")
-              + f"\n  raison : {q['reason']}\n  fiches liées : {', '.join(q.get('notes', [])) or 'aucune'}")
+        print(f"{q['id']} [{q['theme']}] {q['text']}" + (f"\n  for: {q['to']}" if q.get("to") else "")
+              + f"\n  reason: {q['reason']}\n  linked notes: {', '.join(q.get('notes', [])) or 'none'}")
         return 0
     if a == "list":
         for q in load_questions(root):
@@ -1425,52 +1420,51 @@ def cmd_question(root, args):
     qs = load_questions(root)
     target = [q for q in qs if q["id"] == args.id]
     if not target:
-        sys.exit(f"Question inconnue : {args.id}")
+        sys.exit(f"Unknown question: {args.id}")
     q = target[0]
     if a == "skip":
-        q.update({"state": "passée", "skipped": today()})
+        q.update({"state": "skipped", "skipped": today()})
     elif a == "exclude":
-        q.update({"state": "exclue", "excluded": today()})
+        q.update({"state": "excluded", "excluded": today()})
     save_questions(root, qs)
     write_index(root)
     print(f"{q['id']} → {q['state']}")
     return 0
 
 
-# ---------------------------------------------------------------- entrée
+# ---------------------------------------------------------------- entry point
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="tim", description="TIM — Team Intelligence Model")
-    ap.add_argument("--root", default=str(REPO), help="dossier de la mémoire (défaut : ce dépôt)")
+    ap.add_argument("--root", default=str(REPO), help="memory folder (default: this repository)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("init", help="créer les dossiers et l'index")
-    sub.add_parser("index", help="reconstruire index/")
-    sub.add_parser("check", help="contrôler la cohérence")
-    p = sub.add_parser("status", help="apports en attente, index, état Git"); p.add_argument("--fetch", action="store_true")
-    p = sub.add_parser("find", help="chercher dans le catalogue"); p.add_argument("terms", nargs="+"); p.add_argument("--type"); p.add_argument("--limit", type=int, default=8); p.add_argument("--any", action="store_true")
-    p = sub.add_parser("brief", help="une fiche et ses voisines (contexte pour une IA)"); p.add_argument("query"); p.add_argument("--max", default="interne", choices=CONF)
-    p = sub.add_parser("bundle", help="export Markdown de toute la mémoire jusqu'à un niveau"); p.add_argument("--max", default="public", choices=CONF); p.add_argument("--out")
-    p = sub.add_parser("new", help="créer une fiche"); p.add_argument("type"); p.add_argument("title"); p.add_argument("--slug"); p.add_argument("--id"); p.add_argument("--confidentiality", default="interne")
-    p = sub.add_parser("capture", help="garder la trace d'un apport"); p.add_argument("--text"); p.add_argument("--file"); p.add_argument("--channel", default="agent"); p.add_argument("--attach", action="append"); p.add_argument("--answers"); p.add_argument("--by", help="qui apporte (nom ou rôle)"); p.add_argument("--filtrage", action="store_true")
-    p = sub.add_parser("begin", help="ouvrir un traitement"); p.add_argument("input")
-    p = sub.add_parser("finish", help="clore un traitement"); p.add_argument("input"); p.add_argument("--notes", default=""); p.add_argument("--summary", required=True); p.add_argument("--uncertain", action="append")
-    p = sub.add_parser("save", help="contrôler, committer, pousser, vérifier"); p.add_argument("-m", "--message", required=True)
-    p = sub.add_parser("mv", help="renommer une fiche en corrigeant les liens"); p.add_argument("old"); p.add_argument("new")
-    sub.add_parser("normalise", help="remettre chaque fiche dans sa forme")
-    p = sub.add_parser("audit", help="manquements, dont les fiches à relire"); p.add_argument("--limit", type=int, default=20)
-    p = sub.add_parser("guide", help="structure d'un type de fiche"); p.add_argument("type", nargs="?")
-    p = sub.add_parser("ou", help="fiches nommées dans un texte"); p.add_argument("text")
-    sub.add_parser("titles", help="identifiant, type et titre de chaque fiche")
-    p = sub.add_parser("question", help="réserve de questions")
+    sub.add_parser("init", help="create folders and the index")
+    sub.add_parser("index", help="rebuild index/")
+    sub.add_parser("check", help="check consistency")
+    p = sub.add_parser("status", help="pending inputs, index, Git state"); p.add_argument("--fetch", action="store_true")
+    p = sub.add_parser("find", help="search the catalog"); p.add_argument("terms", nargs="+"); p.add_argument("--type"); p.add_argument("--limit", type=int, default=8); p.add_argument("--any", action="store_true")
+    p = sub.add_parser("brief", help="a note and its neighbors (context for an AI)"); p.add_argument("query"); p.add_argument("--max", default="internal", choices=CONF)
+    p = sub.add_parser("bundle", help="Markdown export of the whole memory up to a level"); p.add_argument("--max", default="public", choices=CONF); p.add_argument("--out")
+    p = sub.add_parser("new", help="create a note"); p.add_argument("type"); p.add_argument("title"); p.add_argument("--slug"); p.add_argument("--id"); p.add_argument("--confidentiality", default="internal")
+    p = sub.add_parser("capture", help="record an input"); p.add_argument("--text"); p.add_argument("--file"); p.add_argument("--channel", default="agent"); p.add_argument("--attach", action="append"); p.add_argument("--answers"); p.add_argument("--by", help="who contributes (name or role)"); p.add_argument("--filter", action="store_true")
+    p = sub.add_parser("begin", help="open a run"); p.add_argument("input")
+    p = sub.add_parser("finish", help="close a run"); p.add_argument("input"); p.add_argument("--notes", default=""); p.add_argument("--summary", required=True); p.add_argument("--uncertain", action="append")
+    p = sub.add_parser("save", help="check, commit, push, verify"); p.add_argument("-m", "--message", required=True)
+    p = sub.add_parser("mv", help="rename a note and fix links"); p.add_argument("old"); p.add_argument("new")
+    sub.add_parser("normalize", help="put every note back into shape")
+    p = sub.add_parser("audit", help="gaps, including notes due for review"); p.add_argument("--limit", type=int, default=20)
+    p = sub.add_parser("guide", help="structure of a note type"); p.add_argument("type", nargs="?")
+    p = sub.add_parser("where", help="notes named in a text"); p.add_argument("text")
+    sub.add_parser("titles", help="id, type and title of every note")
+    p = sub.add_parser("question", help="question reserve")
     p.add_argument("action", choices=["next", "add", "skip", "exclude", "list", "count"]); p.add_argument("id", nargs="?")
     p.add_argument("--theme"); p.add_argument("--text"); p.add_argument("--reason"); p.add_argument("--notes")
-    p.add_argument("--niveau", default="réflexive"); p.add_argument("--to", help="rôle ou équipe à qui la poser"); p.add_argument("--state")
+    p.add_argument("--level", default="reflective"); p.add_argument("--to", help="role or team to ask"); p.add_argument("--state")
     args = ap.parse_args(argv)
     root = Path(args.root).resolve()
     if args.cmd == "question" and args.action == "count" and args.text is None:
         args.text = args.id or ""
-    fn = globals()["cmd_" + args.cmd]
-    return fn(root, args) or 0
+    return globals()["cmd_" + args.cmd](root, args) or 0
 
 
 if __name__ == "__main__":

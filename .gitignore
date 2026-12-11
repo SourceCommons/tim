@@ -7,8 +7,8 @@ __pycache__/
 *.pem
 *.key
 .claude/settings.local.json
-# Documents en cours de filtrage : jamais versionnés
-.filtrage/
-# Archives brutes, exports : jamais versionnés
+# Documents being filtered: never versioned
+.filtering/
+# Raw archives and exports: never versioned
 temp/
-.prive/
+.private/

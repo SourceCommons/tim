@@ -1,0 +1,136 @@
+{
+  "_read": "Structure of each note type. Single source: AGENTS.md, routines/filing.md, `check`, `normalize` and `guide` read it. A note = a title (# Title), one opening sentence, then the sections below, in this order. \"free\": sections of your choice. An unknown section in a strict type becomes a subsection (###) of the section before it.",
+  "version": 1,
+  "limits": {
+    "table_rows": 25
+  },
+  "types": {
+    "profile": {
+      "opening": "What the organization is, in one sentence: legal form, mission, size, where it operates.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: legal form, founded, headcount, locations, website.", "form": "table"},
+        {"title": "Mission", "default": true, "contains": "Why the organization exists, for whom, what it refuses to do.", "aliases": ["Purpose", "Vision"]},
+        {"title": "How we work", "contains": "Principles, culture, rhythms (meetings, cycles), working language.", "aliases": ["Culture", "Values", "Principles"]},
+        {"title": "Structure", "contains": "Teams and governance, with a link to each team note.", "aliases": ["Governance", "Org chart"]},
+        {"title": "Timeline", "contains": "A single Date | What table, in order.", "form": "table", "aliases": ["History", "Dates"]}
+      ]
+    },
+    "team": {
+      "opening": "What the team does, in one sentence.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: lead, headcount, contact channel, rituals.", "form": "table"},
+        {"title": "Scope", "default": true, "contains": "What the team is responsible for, and what it is not.", "aliases": ["Missions", "Responsibilities"]},
+        {"title": "Members", "contains": "Person | Role table, with links to their notes.", "form": "table", "aliases": ["Composition"]},
+        {"title": "Interfaces", "contains": "Which teams, organizations and tools it works with, and for what.", "aliases": ["Relations", "Dependencies"]},
+        {"title": "Timeline", "contains": "A single Date | What table.", "form": "table"}
+      ]
+    },
+    "person": {
+      "opening": "Who this person is in the organization, in one sentence: role, team, since when.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: role, team, joined, working languages. Nothing private.", "form": "table"},
+        {"title": "Responsibilities", "default": true, "contains": "What they decide, own or approve; what to ask them about.", "aliases": ["Role", "Missions"]},
+        {"title": "Expertise", "contains": "Topics on which they are the reference.", "aliases": ["Skills", "Know-how"]},
+        {"title": "Timeline", "contains": "A single Date | What table: arrival, role changes, departure.", "form": "table", "aliases": ["Career"]}
+      ]
+    },
+    "role": {
+      "opening": "What this role covers, in one sentence.",
+      "sections": [
+        {"title": "Responsibilities", "default": true, "contains": "What the role decides, does, approves.", "aliases": ["Missions"]},
+        {"title": "Holders", "contains": "Period | Person table, one row per holder.", "form": "table", "aliases": ["Who"]},
+        {"title": "Delegations", "contains": "Thresholds, signatures, what requires another role's approval.", "aliases": ["Authority", "Thresholds"]}
+      ]
+    },
+    "organization": {
+      "opening": "What this organization is to us, in one sentence (\"Client since 2022\", \"Hosting provider\").",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: relationship (client, partner, supplier, funder…), sector, city, since, website.", "form": "table"},
+        {"title": "Our relationship", "default": true, "contains": "What we do together, current contracts, volumes, terms.", "aliases": ["Relationship", "History"]},
+        {"title": "Contacts", "contains": "Roles on their side and ours (who talks to whom), no personal contact details.", "aliases": ["Counterparts"]},
+        {"title": "Watch points", "contains": "Sensitivities, commitments made, risks.", "aliases": ["Risks", "Caveats"]},
+        {"title": "Timeline", "contains": "A single Date | What table.", "form": "table"}
+      ]
+    },
+    "project": {
+      "opening": "The goal of the project and where it stands, in one sentence.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: status, lead, team, client or sponsor, start, deadline, budget.", "form": "table"},
+        {"title": "Objectives", "default": true, "contains": "What must be true at the end; success criteria.", "aliases": ["Goal", "Context"]},
+        {"title": "Scope", "contains": "What is in and out.", "aliases": ["Deliverables"]},
+        {"title": "Decisions", "contains": "Links to the project's decision notes.", "aliases": ["Choices"]},
+        {"title": "Risks", "contains": "Known risks and mitigations.", "aliases": ["Watch points"]},
+        {"title": "Timeline", "contains": "A single Date | What table: milestones, deliveries.", "form": "table", "aliases": ["Milestones", "Schedule"]}
+      ]
+    },
+    "offer": {
+      "opening": "What we offer, to whom, in one sentence.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: target, price or model, owner, status.", "form": "table"},
+        {"title": "Description", "default": true, "contains": "What the offer includes and does not include.", "aliases": ["Content"]},
+        {"title": "Selling points", "contains": "Why a client chooses it; frequent objections and answers.", "aliases": ["Positioning", "Objections"]},
+        {"title": "Timeline", "contains": "A single Date | What table: launch, price changes.", "form": "table"}
+      ]
+    },
+    "process": {
+      "opening": "What this process achieves and when to use it, in one sentence.",
+      "sections": [
+        {"title": "Trigger", "contains": "What starts it; who starts it.", "aliases": ["When"]},
+        {"title": "Steps", "default": true, "contains": "Numbered list; each step says who does what, with which tool.", "aliases": ["Procedure", "How to"]},
+        {"title": "Rules", "contains": "Thresholds, approvals, deadlines to respect; link to the relevant policy.", "aliases": ["Constraints"]},
+        {"title": "Exceptions", "contains": "Special cases and what to do.", "aliases": ["Edge cases"]},
+        {"title": "Owner", "contains": "The role that keeps this process up to date.", "aliases": ["Responsible"]}
+      ]
+    },
+    "decision": {
+      "opening": "The decision, in one sentence, with its date.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: date, deciders, status (proposed, adopted, superseded), scope.", "form": "table"},
+        {"title": "Context", "contains": "The problem to solve and the constraints at the time.", "aliases": ["Problem"]},
+        {"title": "Decision", "default": true, "contains": "What was decided, precisely.", "aliases": ["Choice"]},
+        {"title": "Options considered", "contains": "Alternatives examined and why they were rejected.", "aliases": ["Alternatives", "Rejected options"]},
+        {"title": "Consequences", "contains": "What it changes, what to monitor, when to revisit it.", "aliases": ["Impacts"]}
+      ]
+    },
+    "policy": {
+      "opening": "What this rule sets, for whom, in one sentence.",
+      "sections": [
+        {"title": "Rule", "default": true, "contains": "The rule itself, in short, verifiable sentences.", "aliases": ["Content", "Policy"]},
+        {"title": "Why", "contains": "The reason: legal obligation, risk, organizational choice.", "aliases": ["Rationale"]},
+        {"title": "Enforcement", "contains": "Who enforces it, how, allowed exceptions.", "aliases": ["Exceptions", "Control"]}
+      ]
+    },
+    "term": {
+      "opening": "The definition, in one sentence.",
+      "sections": [
+        {"title": "Usage", "default": true, "contains": "How the term is used here; examples; not to be confused with.", "aliases": ["Examples"]}
+      ]
+    },
+    "tool": {
+      "opening": "What this tool is for here, in one sentence.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: vendor, administrator (role), access, cost, since.", "form": "table"},
+        {"title": "Usage", "default": true, "contains": "What we do in it, what we don't; conventions (naming, folders).", "aliases": ["Conventions"]},
+        {"title": "Access", "contains": "How to get access, whom to ask. Never a password.", "aliases": ["Permissions"]},
+        {"title": "Integrations", "contains": "Which other tools it exchanges data with.", "aliases": ["Connections"]}
+      ]
+    },
+    "event": {
+      "opening": "What, when, with whom, in one sentence.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: date, place, participants (roles or teams), purpose.", "form": "table"},
+        {"title": "What was said", "default": true, "contains": "Key points, in short sentences.", "aliases": ["Minutes", "Summary"]},
+        {"title": "Decisions and follow-ups", "contains": "Decisions made (links) and actions: What | Who | Due.", "aliases": ["Actions", "Follow-ups"]}
+      ]
+    },
+    "place": {
+      "opening": "What this place is to the organization, in one sentence.",
+      "sections": [
+        {"title": "Key facts", "contains": "Two-column table: business address, use, access, hours.", "form": "table"},
+        {"title": "Practical", "default": true, "contains": "What to know on site: rooms, equipment, instructions.", "aliases": ["Practical info"]}
+      ]
+    },
+    "knowledge": {"free": true, "opening": "The topic and what to remember about it, in one sentence."},
+    "source":    {"free": true, "opening": "What this document is, in one sentence."}
+  }
+}

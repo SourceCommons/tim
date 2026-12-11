@@ -1,12 +1,12 @@
-# Flux GitHub à installer
+# GitHub workflows to install
 
-Ces fichiers n'agissent que copiés dans `.github/workflows/` (un agent ne peut pas toujours
-les y pousser : GitHub exige un jeton doté du droit « workflow »). Pour les installer :
+These files only take effect once copied into `.github/workflows/` (an agent cannot always
+push them there: GitHub requires a token with the "workflow" scope). To install them:
 
 ```bash
 mkdir -p .github/workflows && cp routines/github/*.yml .github/workflows/
 ```
 
-- `controles.yml` : lance `check` et les tests à chaque push et pull request.
-- `fusion.yml` : fusionne dans `main` les branches `claude/…` poussées par les sessions
-  cloud, si les contrôles passent. En cas de conflit hors `index/`, il s'arrête sans rien écraser.
+- `checks.yml`: runs `check` and the tests on every push and pull request.
+- `merge.yml`: merges into `main` the `claude/…` branches pushed by cloud sessions, if the
+  checks pass. On a conflict outside `index/`, it stops without overwriting anything.

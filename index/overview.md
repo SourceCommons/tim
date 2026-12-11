@@ -1,26 +1,26 @@
-# Vue d'ensemble
+# Overview
 
-Point d'entrée court de la mémoire de l'organisation. La partie « à la main » résume les
-priorités du moment ; le reste est généré. Limite de taille : `schema/types.json`.
+Short entry point to the organization's memory. The hand-kept part summarizes current
+priorities; the rest is generated. Size limit: `schema/types.json`.
 
-## Priorités du moment (tenu à la main)
+## Current priorities (kept by hand)
 
-- (rien pour l'instant)
+- (nothing yet)
 
-## Points en attente d'une décision (tenu à la main)
+## Waiting for a decision (kept by hand)
 
-- (rien pour l'instant)
+- (nothing yet)
 
 <!-- tim:auto:start -->
-## État (généré)
+## Status (generated)
 
-- Fiches : 0
-- Apports en attente : 0
-- Traitements interrompus : 0
-- [Manquements](manquements.md) : 0
-- Questions : aucune
+- Notes: 0
+- Pending inputs: 0
+- Interrupted runs: 0
+- [Gaps](gaps.md): 0
+- Questions: none
 
-### Sujets
+### Topics
 
-- (aucun sujet pour l'instant)
+- (no topics yet)
 <!-- tim:auto:end -->

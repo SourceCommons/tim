@@ -1,4 +1,4 @@
-name: Contrôles TIM
+name: TIM checks
 on:
   push:
   pull_request:
