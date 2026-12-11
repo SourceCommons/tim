@@ -1,0 +1,40 @@
+{
+  "note_types": {
+    "profile":      {"prefix": "pro", "dir": "memory/profile",       "label": "Profil de l'organisation"},
+    "team":         {"prefix": "eq",  "dir": "memory/teams",         "label": "Équipes"},
+    "person":       {"prefix": "per", "dir": "memory/people",        "label": "Personnes"},
+    "role":         {"prefix": "rol", "dir": "memory/roles",         "label": "Rôles"},
+    "organization": {"prefix": "org", "dir": "memory/organizations", "label": "Organisations externes"},
+    "project":      {"prefix": "prj", "dir": "memory/projects",      "label": "Projets"},
+    "offer":        {"prefix": "off", "dir": "memory/offers",        "label": "Offres (produits et services)"},
+    "process":      {"prefix": "prc", "dir": "memory/processes",     "label": "Processus"},
+    "decision":     {"prefix": "dec", "dir": "memory/decisions",     "label": "Décisions"},
+    "policy":       {"prefix": "pol", "dir": "memory/policies",      "label": "Règles et politiques"},
+    "term":         {"prefix": "ter", "dir": "memory/glossary",      "label": "Glossaire"},
+    "tool":         {"prefix": "out", "dir": "memory/tools",         "label": "Outils et systèmes"},
+    "event":        {"prefix": "evt", "dir": "memory/events",        "label": "Événements et jalons"},
+    "place":        {"prefix": "lie", "dir": "memory/places",        "label": "Lieux"},
+    "knowledge":    {"prefix": "sav", "dir": "memory/knowledge",     "label": "Savoirs et retours d'expérience"},
+    "source":       {"prefix": "src", "dir": "sources",              "label": "Sources"}
+  },
+  "note_required": ["id", "type", "title", "created", "updated", "status", "provenance", "links", "confidentiality"],
+  "note_statuses": ["active", "brouillon", "à-vérifier", "remplacée", "archivée"],
+  "confidentiality_levels": ["public", "interne", "restreint"],
+  "source_trust": ["non-qualifiée", "proposée", "fiable", "non-fiable"],
+  "source_trust_explicit": ["fiable", "non-fiable"],
+  "input_statuses": ["en-attente", "traité"],
+  "processing_statuses": ["en-cours", "terminé"],
+  "question_states": ["prête", "posée", "répondue", "passée", "exclue"],
+  "question_levels": ["simple", "réflexive"],
+  "question_themes": ["organisation", "équipes", "clients", "projets", "processus", "décisions", "outils", "savoirs"],
+  "limits": {
+    "overview_chars": 6000,
+    "attachment_bytes": 2000000,
+    "question_words": [12, 30],
+    "question_simple_words": [4, 15],
+    "question_pattern": ["simple", "simple", "simple", "réflexive"],
+    "question_reserve": 30,
+    "skip_cooldown_days": 30,
+    "review_months": 6
+  }
+}
